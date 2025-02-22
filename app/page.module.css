@@ -1,3 +1,33 @@
+/* page.module.css */
+
+/* Global styling */
+:root {
+  --primary-color: #4f63f3;
+  --secondary-color: #ffd700;
+  --text-color: #333;
+  --background-color: #f0f0f0;
+  --footer-bg-color: #222;
+  --button-hover-color: #383838;
+  --font-family: "Roboto", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-family);
+  background-color: var(--background-color);
+  color: var(--text-color);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* page specific styles */
 .page {
   --gray-rgb: 0, 0, 0;
   --gray-alpha-200: rgba(var(--gray-rgb), 0.08);
@@ -27,6 +57,7 @@
   }
 }
 
+/* Main container styles */
 .main {
   display: flex;
   flex-direction: column;
@@ -34,133 +65,98 @@
   grid-row-start: 2;
 }
 
-.main ol {
-  font-family: var(--font-geist-mono);
-  padding-left: 0;
-  margin: 0;
-  font-size: 14px;
-  line-height: 24px;
-  letter-spacing: -0.01em;
-  list-style-position: inside;
+/* Header and title */
+.header {
+  margin-bottom: 40px;
 }
 
-.main li:not(:last-of-type) {
-  margin-bottom: 8px;
+.title {
+  font-size: 2.5rem;
+  font-weight: bold;
+  color: var(--primary-color);
+  margin-bottom: 20px;
 }
 
-.main code {
-  font-family: inherit;
-  background: var(--gray-alpha-100);
-  padding: 2px 4px;
-  border-radius: 4px;
-  font-weight: 600;
+.description {
+  font-size: 1.1rem;
+  color: var(--text-color);
+  max-width: 500px;
+  margin: 0 auto 40px;
+}
+
+/* Chat prompt section */
+.chatPrompt {
+  margin-bottom: 40px;
+}
+
+.chatText {
+  font-size: 1.2rem;
+  margin-bottom: 20px;
+  color: var(--text-color);
 }
 
 .ctas {
   display: flex;
+  justify-content: center;
   gap: 16px;
 }
 
-.ctas a {
-  appearance: none;
-  border-radius: 128px;
-  height: 48px;
-  padding: 0 20px;
-  border: none;
-  border: 1px solid transparent;
-  transition:
-    background 0.2s,
-    color 0.2s,
-    border-color 0.2s;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  line-height: 20px;
-  font-weight: 500;
-}
-
+/* Button styling */
 a.primary {
-  background: var(--foreground);
-  color: var(--background);
-  gap: 8px;
+  display: inline-block;
+  background-color: var(--primary-color);
+  color: white;
+  padding: 12px 30px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 50px;
+  text-decoration: none;
+  transition: background-color 0.3s, transform 0.2s;
 }
 
-a.secondary {
-  border-color: var(--gray-alpha-200);
-  min-width: 180px;
+a.primary:hover {
+  background-color: var(--button-primary-hover);
+  transform: scale(1.05);
 }
 
+/* Footer styles */
 .footer {
-  grid-row-start: 3;
-  display: flex;
-  gap: 24px;
+  background-color: var(--footer-bg-color);
+  color: #fff;
+  padding: 20px 0;
+  width: 100%;
+  text-align: center;
 }
 
-.footer a {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.footer p {
+  font-size: 1rem;
 }
 
-.footer img {
-  flex-shrink: 0;
-}
-
-/* Enable hover only on non-touch devices */
-@media (hover: hover) and (pointer: fine) {
-  a.primary:hover {
-    background: var(--button-primary-hover);
-    border-color: transparent;
-  }
-
-  a.secondary:hover {
-    background: var(--button-secondary-hover);
-    border-color: transparent;
-  }
-
-  .footer a:hover {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-}
-
+/* Responsiveness */
 @media (max-width: 600px) {
   .page {
-    padding: 32px;
-    padding-bottom: 80px;
+    padding: 20px;
   }
 
-  .main {
-    align-items: center;
+  .title {
+    font-size: 2rem;
   }
 
-  .main ol {
-    text-align: center;
+  .description {
+    font-size: 1rem;
   }
 
-  .ctas {
-    flex-direction: column;
+  .chatText {
+    font-size: 1rem;
   }
 
-  .ctas a {
+  .primary {
     font-size: 14px;
-    height: 40px;
-    padding: 0 16px;
-  }
-
-  a.secondary {
-    min-width: auto;
-  }
-
-  .footer {
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
+    padding: 10px 20px;
   }
 }
 
+/* Dark mode styling */
 @media (prefers-color-scheme: dark) {
   .logo {
     filter: invert();
