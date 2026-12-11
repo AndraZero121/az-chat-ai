@@ -66,6 +66,20 @@ bun run dev
 
 Buka [http://localhost:3000](http://localhost:3000) di browser.
 
+## Deploy ke Vercel
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FAndraZero121%2Faz-chat-ai&env=OPENROUTER_API_KEY,NEXT_PUBLIC_SITE_NAME,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY&project-name=novachat&repository-name=az-chat-ai)
+
+1. Buka [Vercel Dashboard](https://vercel.com/new) dan pilih **Import Git Repository** dari `https://github.com/AndraZero121/az-chat-ai` (atau klik tombol **Deploy with Vercel** di atas).
+2. Pastikan **Framework Preset** terdeteksi sebagai **Next.js**.
+3. Tambahkan **Environment Variables** berikut di pengaturan proyek Vercel:
+   - `OPENROUTER_API_KEY` (wajib)
+   - `NEXT_PUBLIC_SITE_NAME` (`NovaChat`)
+   - `NEXT_PUBLIC_SITE_URL` (opsional, misalnya URL domain produksi Vercel Anda)
+   - `NEXT_PUBLIC_SUPABASE_URL` (wajib jika memakai login & riwayat cloud)
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (atau `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
+4. Klik **Deploy**.
+
 ## Skrip Tersedia
 
 | Perintah | Deskripsi |

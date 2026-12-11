@@ -122,6 +122,10 @@ export async function POST(request) {
 
   const siteUrl =
     process.env.NEXT_PUBLIC_SITE_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : null) ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
     request.headers.get("origin") ||
     "http://localhost:3000";
   const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "NovaChat";

@@ -2,6 +2,12 @@
   "name": "az-chat-ai",
   "version": "0.1.0",
   "private": true,
+  "author": "AndraZero121 <https://andrazero121.my.id>",
+  "homepage": "https://github.com/AndraZero121/az-chat-ai#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AndraZero121/az-chat-ai.git"
+  },
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
