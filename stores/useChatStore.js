@@ -3,48 +3,102 @@
 import { create } from "zustand";
 import { v4 as uuidv4 } from "uuid";
 import { toast } from "sonner";
+import { getDictionary } from "@/lib/i18n";
 import { ALLOWED_MODEL_IDS, DEFAULT_MODEL } from "@/lib/models";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useLocaleStore } from "@/stores/useLocaleStore";
 
 export const MAX_GUEST_MESSAGES = 2;
+export const GUEST_RESET_WINDOW_MS = 24 * 60 * 60 * 1000;
 const GUEST_COUNT_KEY = "novachat-guest-chat-count";
 
-function deriveTitle(text) {
-  const cleaned = text.replace(/\s+/g, " ").trim();
-  if (!cleaned) return "Obrolan Baru";
-  return cleaned.length > 52 ? `${cleaned.slice(0, 52)}…` : cleaned;
+function getT() {
+  return getDictionary(useLocaleStore.getState().locale);
 }
 
-function readGuestCount() {
-  if (typeof window === "undefined") return 0;
+function getLocale() {
+  return useLocaleStore.getState().locale;
+}
+
+function readGuestQuota() {
+  if (typeof window === "undefined") {
+    return { count: 0, resetAt: null };
+  }
   try {
     const raw = localStorage.getItem(GUEST_COUNT_KEY);
-    const parsed = Number.parseInt(raw || "0", 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    if (!raw) return { count: 0, resetAt: null };
+
+    const parsed = JSON.parse(raw);
+    if (typeof parsed === "number") {
+      if (parsed <= 0) return { count: 0, resetAt: null };
+      const resetAt = Date.now() + GUEST_RESET_WINDOW_MS;
+      localStorage.setItem(
+        GUEST_COUNT_KEY,
+        JSON.stringify({ count: parsed, resetAt })
+      );
+      return { count: parsed, resetAt };
+    }
+
+    const count =
+      typeof parsed?.count === "number" && parsed.count > 0 ? parsed.count : 0;
+    const resetAt =
+      typeof parsed?.resetAt === "number" && parsed.resetAt > 0
+        ? parsed.resetAt
+        : null;
+
+    if (resetAt && Date.now() >= resetAt) {
+      localStorage.removeItem(GUEST_COUNT_KEY);
+      return { count: 0, resetAt: null };
+    }
+
+    return { count, resetAt };
   } catch {
-    return 0;
+    return { count: 0, resetAt: null };
   }
 }
 
-function writeGuestCount(count) {
+function writeGuestQuota(count, resetAt) {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(GUEST_COUNT_KEY, String(count));
+    localStorage.setItem(GUEST_COUNT_KEY, JSON.stringify({ count, resetAt }));
   } catch {
     // Ignore storage errors
   }
 }
 
-function getAuthHeaders() {
-  const token = useAuthStore.getState().accessToken;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+async function fetchWithAuth(url, options = {}) {
+  const { getValidAccessToken, refreshSession } = useAuthStore.getState();
+  const buildHeaders = (token) => ({
+    ...(options.headers || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  });
+
+  const token = await getValidAccessToken();
+  let response = await fetch(url, {
+    ...options,
+    headers: buildHeaders(token),
+  });
+
+  if (response.status === 401 && token) {
+    const refreshedToken = await refreshSession();
+    if (refreshedToken) {
+      response = await fetch(url, {
+        ...options,
+        headers: buildHeaders(refreshedToken),
+      });
+    }
+  }
+
+  return response;
 }
 
 export const useChatStore = create((set, get) => ({
   sessions: [],
   messagesBySession: {},
   guestMessages: [],
+  guestTitle: null,
   guestMessageCount: 0,
+  guestResetAt: null,
   activeSessionId: null,
   selectedModel: DEFAULT_MODEL,
   cloudSyncActive: false,
@@ -58,35 +112,55 @@ export const useChatStore = create((set, get) => ({
   },
 
   syncGuestCount: () => {
-    set({ guestMessageCount: readGuestCount() });
+    const quota = readGuestQuota();
+    set({
+      guestMessageCount: quota.count,
+      guestResetAt: quota.resetAt,
+    });
   },
 
   loadSessions: async () => {
+    const t = getT();
     const { accessToken, isConfigured, user } = useAuthStore.getState();
 
     if (!user || !accessToken || !isConfigured) {
+      const quota = readGuestQuota();
       set({
         sessions: [],
         messagesBySession: {},
         activeSessionId: null,
         cloudSyncActive: false,
         isLoadingSessions: false,
-        guestMessageCount: readGuestCount(),
+        guestMessageCount: quota.count,
+        guestResetAt: quota.resetAt,
       });
       return;
     }
 
+    const preferredModel = user.user_metadata?.preferred_model;
+    if (preferredModel && ALLOWED_MODEL_IDS.has(preferredModel)) {
+      set({ selectedModel: preferredModel });
+    }
+
     set({ isLoadingSessions: true });
     try {
-      const response = await fetch("/api/sessions", {
-        headers: getAuthHeaders(),
-      });
-      const data = await response.json().catch(() => ({}));
+      let response = await fetchWithAuth("/api/sessions");
+      let data = await response.json().catch(() => ({}));
+
+      if (data?.configured && !data?.authenticated) {
+        const refreshedToken = await useAuthStore.getState().refreshSession();
+        if (refreshedToken) {
+          response = await fetch("/api/sessions", {
+            headers: { Authorization: `Bearer ${refreshedToken}` },
+          });
+          data = await response.json().catch(() => ({}));
+        }
+      }
 
       if (data?.configured && data?.authenticated) {
         const remoteSessions = (data.sessions ?? []).map((item) => ({
           id: item.id,
-          title: item.title || "Obrolan Baru",
+          title: item.title || t.newChat,
           model: item.model || DEFAULT_MODEL,
           updatedAt: item.updated_at || item.created_at,
         }));
@@ -95,14 +169,19 @@ export const useChatStore = create((set, get) => ({
           sessions: remoteSessions,
           messagesBySession: {},
           guestMessages: [],
+          guestTitle: null,
           activeSessionId: null,
           cloudSyncActive: true,
           isLoadingSessions: false,
         });
         return;
       }
+
+      if (data?.configured && !data?.authenticated) {
+        await useAuthStore.getState().clearStaleSession();
+      }
     } catch {
-      toast.error("Gagal memuat riwayat percakapan.");
+      toast.error(t.loadHistoryFailed);
     }
 
     set({
@@ -115,15 +194,15 @@ export const useChatStore = create((set, get) => ({
   },
 
   selectSession: async (sessionId) => {
+    const t = getT();
     const { user } = useAuthStore.getState();
     if (!user) {
-      useAuthStore.getState().openAuthDialog("manual");
-      return;
+      return { requiresAuth: true };
     }
 
     if (!sessionId) {
       set({ activeSessionId: null });
-      return;
+      return { ok: true };
     }
 
     const session = get().sessions.find((s) => s.id === sessionId);
@@ -140,18 +219,16 @@ export const useChatStore = create((set, get) => ({
 
     const cached = get().messagesBySession[sessionId];
     if (cached && cached.length > 0) {
-      return;
+      return { ok: true };
     }
 
     if (!get().cloudSyncActive) {
-      return;
+      return { ok: true };
     }
 
     set({ isLoadingMessages: true });
     try {
-      const response = await fetch(`/api/sessions/${sessionId}`, {
-        headers: getAuthHeaders(),
-      });
+      const response = await fetchWithAuth(`/api/sessions/${sessionId}`);
       const data = await response.json().catch(() => ({}));
 
       if (response.ok && Array.isArray(data?.messages)) {
@@ -167,19 +244,68 @@ export const useChatStore = create((set, get) => ({
       }
     } catch {
       set({ isLoadingMessages: false });
-      toast.error("Gagal memuat riwayat percakapan.");
+      toast.error(t.loadHistoryFailed);
     }
+
+    return { ok: true };
   },
 
   createNewChat: () => {
     set({
       activeSessionId: null,
       guestMessages: [],
+      guestTitle: null,
       error: null,
     });
   },
 
+  renameSession: async (sessionId, rawTitle) => {
+    const t = getT();
+    const nextTitle = rawTitle.trim().slice(0, 80);
+    if (!nextTitle) return false;
+
+    if (!sessionId) {
+      set({ guestTitle: nextTitle });
+      toast.success(t.renameSuccess);
+      return true;
+    }
+
+    const { user } = useAuthStore.getState();
+    if (!user || !get().cloudSyncActive) {
+      return false;
+    }
+
+    const prevSessions = get().sessions;
+    set({
+      sessions: prevSessions.map((session) =>
+        session.id === sessionId ? { ...session, title: nextTitle } : session
+      ),
+    });
+
+    try {
+      const response = await fetchWithAuth(`/api/sessions/${sessionId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ title: nextTitle }),
+      });
+
+      if (!response.ok) {
+        throw new Error(t.renameFailed);
+      }
+
+      toast.success(t.renameSuccess);
+      return true;
+    } catch (error) {
+      set({ sessions: prevSessions });
+      toast.error(error instanceof Error ? error.message : t.renameFailed);
+      return false;
+    }
+  },
+
   deleteSession: async (sessionId) => {
+    const t = getT();
     const { user } = useAuthStore.getState();
     if (!user || !get().cloudSyncActive) {
       return;
@@ -200,47 +326,42 @@ export const useChatStore = create((set, get) => ({
     });
 
     try {
-      const response = await fetch(`/api/sessions/${sessionId}`, {
+      const response = await fetchWithAuth(`/api/sessions/${sessionId}`, {
         method: "DELETE",
-        headers: getAuthHeaders(),
       });
 
       if (!response.ok) {
-        throw new Error("Gagal menghapus obrolan dari Supabase.");
+        throw new Error(t.deleteFailed);
       }
 
-      toast.success("Riwayat obrolan dihapus.");
+      toast.success(t.deleteSuccess);
     } catch (error) {
       set({
         sessions: prevSessions,
         messagesBySession: prevMessagesBySession,
         activeSessionId: isActive ? sessionId : get().activeSessionId,
       });
-      toast.error(
-        error instanceof Error ? error.message : "Gagal menghapus obrolan."
-      );
+      toast.error(error instanceof Error ? error.message : t.deleteFailed);
     }
   },
 
   sendMessage: async (rawContent) => {
+    const t = getT();
+    const locale = getLocale();
     const content = rawContent.trim();
-    if (!content || get().isLoading) return false;
+    if (!content || get().isLoading) return { ok: false };
 
     const authState = useAuthStore.getState();
     const isAuthenticated = Boolean(authState.user && authState.accessToken);
 
     if (!isAuthenticated) {
-      const currentGuestCount = Math.max(
-        get().guestMessageCount,
-        readGuestCount()
-      );
-      if (currentGuestCount >= MAX_GUEST_MESSAGES) {
-        set({ guestMessageCount: currentGuestCount });
-        toast.info(
-          "Batas 2 chat tamu tercapai. Silakan masuk atau daftar untuk melanjutkan."
-        );
-        authState.openAuthDialog("limit");
-        return false;
+      const quota = readGuestQuota();
+      if (quota.count >= MAX_GUEST_MESSAGES) {
+        set({
+          guestMessageCount: quota.count,
+          guestResetAt: quota.resetAt,
+        });
+        return { ok: false, requiresAuth: true };
       }
     }
 
@@ -248,6 +369,7 @@ export const useChatStore = create((set, get) => ({
     const now = new Date().toISOString();
 
     if (!isAuthenticated) {
+      const isNewGuestChat = get().guestMessages.length === 0;
       const userMessage = {
         id: uuidv4(),
         role: "user",
@@ -259,13 +381,17 @@ export const useChatStore = create((set, get) => ({
         .slice(-16)
         .map(({ role, content: msgContent }) => ({ role, content: msgContent }));
 
-      const nextCount =
-        Math.max(get().guestMessageCount, readGuestCount()) + 1;
-      writeGuestCount(nextCount);
+      const currentQuota = readGuestQuota();
+      const nextCount = currentQuota.count + 1;
+      const nextResetAt =
+        currentQuota.resetAt || Date.now() + GUEST_RESET_WINDOW_MS;
+      writeGuestQuota(nextCount, nextResetAt);
 
       set({
         guestMessages: nextGuestMessages,
+        guestTitle: isNewGuestChat ? t.newChat : get().guestTitle,
         guestMessageCount: nextCount,
+        guestResetAt: nextResetAt,
         isLoading: true,
         error: null,
       });
@@ -277,53 +403,71 @@ export const useChatStore = create((set, get) => ({
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
+            isNewSession: isNewGuestChat,
             message: content,
             messages: historyForApi,
             model: activeModel,
+            locale,
           }),
         });
 
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
+          if (response.status === 429 && data?.requiresAuth) {
+            const serverResetAt =
+              typeof data.resetAt === "number" ? data.resetAt : nextResetAt;
+            writeGuestQuota(MAX_GUEST_MESSAGES, serverResetAt);
+            set({
+              guestMessageCount: MAX_GUEST_MESSAGES,
+              guestResetAt: serverResetAt,
+              isLoading: false,
+            });
+            return { ok: false, requiresAuth: true };
+          }
           throw new Error(
-            data?.error || `Permintaan gagal dengan status ${response.status}`
+            data?.error ||
+              t.requestFailedStatus.replace("{status}", String(response.status))
           );
         }
 
         if (!data?.reply) {
-          throw new Error("Respons AI kosong.");
+          throw new Error(t.emptyAiReply);
         }
 
         const assistantMessage = {
           id: uuidv4(),
           role: "assistant",
           content: data.reply,
-          model: data.model || activeModel,
+          usage: data.usage ?? null,
+          totalTokens: data.usage?.total_tokens ?? null,
           createdAt: new Date().toISOString(),
         };
 
         set((state) => ({
           guestMessages: [...state.guestMessages, assistantMessage],
+          guestTitle:
+            isNewGuestChat && data.sessionTitle
+              ? data.sessionTitle
+              : state.guestTitle,
           isLoading: false,
         }));
 
-        return true;
+        return { ok: true };
       } catch (error) {
         const message =
-          error instanceof Error
-            ? error.message
-            : "Terjadi kesalahan saat menghubungi AI.";
+          error instanceof Error ? error.message : t.chatRequestFailed;
         set({ isLoading: false, error: message });
         toast.error(message);
-        return false;
+        return { ok: false };
       }
     }
 
     const existingSessionId = get().activeSessionId;
+    const isNewSession = !existingSessionId;
     const sessionId = existingSessionId || uuidv4();
     const existingSession = get().sessions.find((s) => s.id === sessionId);
-    const sessionTitle = existingSession?.title || deriveTitle(content);
+    const optimisticTitle = existingSession?.title || t.newChat;
 
     const userMessage = {
       id: uuidv4(),
@@ -342,7 +486,7 @@ export const useChatStore = create((set, get) => ({
     const nextSessionsOptimistic = [
       {
         id: sessionId,
-        title: sessionTitle,
+        title: optimisticTitle,
         model: activeModel,
         updatedAt: now,
       },
@@ -363,18 +507,18 @@ export const useChatStore = create((set, get) => ({
     });
 
     try {
-      const response = await fetch("/api/chatbot", {
+      const response = await fetchWithAuth("/api/chatbot", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...getAuthHeaders(),
         },
         body: JSON.stringify({
           sessionId,
-          sessionTitle,
+          isNewSession,
           message: content,
           messages: historyForApi,
           model: activeModel,
+          locale,
         }),
       });
 
@@ -382,12 +526,13 @@ export const useChatStore = create((set, get) => ({
 
       if (!response.ok) {
         throw new Error(
-          data?.error || `Permintaan gagal dengan status ${response.status}`
+          data?.error ||
+            t.requestFailedStatus.replace("{status}", String(response.status))
         );
       }
 
       if (!data?.reply) {
-        throw new Error("Respons AI kosong.");
+        throw new Error(t.emptyAiReply);
       }
 
       const replyTime = new Date().toISOString();
@@ -396,15 +541,20 @@ export const useChatStore = create((set, get) => ({
         sessionId,
         role: "assistant",
         content: data.reply,
-        model: data.model || activeModel,
+        usage: data.usage ?? null,
+        totalTokens: data.usage?.total_tokens ?? null,
         createdAt: replyTime,
       };
+
+      const resolvedTitle = isNewSession
+        ? data.sessionTitle || optimisticTitle
+        : existingSession?.title || data.sessionTitle || optimisticTitle;
 
       set((state) => ({
         sessions: [
           {
             id: sessionId,
-            title: data.sessionTitle || sessionTitle,
+            title: resolvedTitle,
             model: data.model || activeModel,
             updatedAt: replyTime,
           },
@@ -420,19 +570,17 @@ export const useChatStore = create((set, get) => ({
         isLoading: false,
       }));
 
-      return true;
+      return { ok: true };
     } catch (error) {
       const message =
-        error instanceof Error
-          ? error.message
-          : "Terjadi kesalahan saat menghubungi AI.";
+        error instanceof Error ? error.message : t.chatRequestFailed;
 
       set({
         isLoading: false,
         error: message,
       });
       toast.error(message);
-      return false;
+      return { ok: false };
     }
   },
 }));

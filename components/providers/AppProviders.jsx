@@ -1,10 +1,12 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { MotionConfig } from "framer-motion";
 import { ReactLenis } from "lenis/react";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { useLocaleStore } from "@/stores/useLocaleStore";
 import "lenis/dist/lenis.css";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -24,6 +26,14 @@ function getReducedMotionServerSnapshot() {
 }
 
 export function AppProviders({ children }) {
+  const initLocale = useLocaleStore((state) => state.initLocale);
+  const initAuth = useAuthStore((state) => state.initAuth);
+
+  useEffect(() => {
+    initLocale();
+    initAuth();
+  }, [initLocale, initAuth]);
+
   const prefersReducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,

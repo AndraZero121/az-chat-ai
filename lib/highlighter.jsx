@@ -1,37 +1,77 @@
-import * as React from "react"
+import * as React from "react";
 import { createHighlighterCore } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
+import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 
 // Add the languages you need. Each one loads the first time it is used.
 const languages = {
   bash: () => import("shiki/langs/shellscript.mjs"),
+  c: () => import("shiki/langs/c.mjs"),
+  cpp: () => import("shiki/langs/cpp.mjs"),
+  csharp: () => import("shiki/langs/csharp.mjs"),
   css: () => import("shiki/langs/css.mjs"),
+  dart: () => import("shiki/langs/dart.mjs"),
   diff: () => import("shiki/langs/diff.mjs"),
+  docker: () => import("shiki/langs/docker.mjs"),
+  dotenv: () => import("shiki/langs/dotenv.mjs"),
+  go: () => import("shiki/langs/go.mjs"),
+  graphql: () => import("shiki/langs/graphql.mjs"),
   html: () => import("shiki/langs/html.mjs"),
+  ini: () => import("shiki/langs/ini.mjs"),
+  java: () => import("shiki/langs/java.mjs"),
   javascript: () => import("shiki/langs/javascript.mjs"),
   json: () => import("shiki/langs/json.mjs"),
   jsx: () => import("shiki/langs/jsx.mjs"),
+  kotlin: () => import("shiki/langs/kotlin.mjs"),
+  lua: () => import("shiki/langs/lua.mjs"),
   markdown: () => import("shiki/langs/markdown.mjs"),
+  php: () => import("shiki/langs/php.mjs"),
+  powershell: () => import("shiki/langs/powershell.mjs"),
+  prisma: () => import("shiki/langs/prisma.mjs"),
   python: () => import("shiki/langs/python.mjs"),
+  ruby: () => import("shiki/langs/ruby.mjs"),
+  rust: () => import("shiki/langs/rust.mjs"),
+  scss: () => import("shiki/langs/scss.mjs"),
   sql: () => import("shiki/langs/sql.mjs"),
+  svelte: () => import("shiki/langs/svelte.mjs"),
+  swift: () => import("shiki/langs/swift.mjs"),
+  toml: () => import("shiki/langs/toml.mjs"),
   tsx: () => import("shiki/langs/tsx.mjs"),
   typescript: () => import("shiki/langs/typescript.mjs"),
+  vue: () => import("shiki/langs/vue.mjs"),
+  xml: () => import("shiki/langs/xml.mjs"),
   yaml: () => import("shiki/langs/yaml.mjs"),
-}
+};
 
 const aliases = {
+  "c++": "cpp",
+  cc: "cpp",
+  cs: "csharp",
+  "c#": "csharp",
+  dockerfile: "docker",
+  env: "dotenv",
+  golang: "go",
+  gql: "graphql",
+  htm: "html",
   js: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  kt: "kotlin",
   md: "markdown",
+  ps1: "powershell",
+  pwsh: "powershell",
   py: "python",
+  rb: "ruby",
+  rs: "rust",
   sh: "bash",
   shell: "bash",
   shellscript: "bash",
   ts: "typescript",
+  mts: "typescript",
   yml: "yaml",
   zsh: "bash",
-}
+};
 
-let highlighter
+let highlighter;
 
 function getHighlighter() {
   highlighter ??= createHighlighterCore({
@@ -41,43 +81,43 @@ function getHighlighter() {
     ],
     langs: [],
     engine: createJavaScriptRegexEngine({ forgiving: true }),
-  })
+  });
 
-  return highlighter
+  return highlighter;
 }
 
 function getLanguage(language) {
-  const name = language.toLowerCase()
+  const name = (language || "").trim().toLowerCase();
+
+  if (!name) {
+    return null;
+  }
 
   if (name === "ansi") {
-    return name
+    return name;
   }
 
   if (name in languages) {
     return name;
   }
 
-  return aliases[name] ?? null
+  return aliases[name] ?? null;
 }
 
-// Loads a language and returns a highlighter for it, or null for a language
-// that is not listed.
 export async function loadHighlighter(language) {
-  const lang = getLanguage(language)
+  const lang = getLanguage(language);
 
   if (!lang) {
-    return null
+    return null;
   }
 
-  const shiki = await getHighlighter()
+  const shiki = await getHighlighter();
 
   if (lang !== "ansi" && !shiki.getLoadedLanguages().includes(lang)) {
-    await shiki.loadLanguage(languages[lang])
+    await shiki.loadLanguage(languages[lang]);
   }
 
   return {
-    // Returns one React node per line, and the grammar state after the last
-    // line. Pass that state back to continue where the code left off.
     highlight(code, state) {
       const tokenize = (text) =>
         shiki.codeToTokens(text, {
@@ -85,14 +125,12 @@ export async function loadHighlighter(language) {
           themes: { light: "github-light", dark: "github-dark" },
           defaultColor: false,
           grammarState: state,
-        }).tokens
+        }).tokens;
 
-      // ANSI has no grammar state, so each line is tokenized on its own and
-      // gets the same colors whether it arrives in one piece or streams.
       const tokens =
         lang === "ansi"
           ? code.split("\n").flatMap((line) => tokenize(line))
-          : tokenize(code)
+          : tokenize(code);
 
       return {
         lines: tokens.map((line) =>
@@ -112,9 +150,8 @@ export async function loadHighlighter(language) {
   };
 }
 
-// Returns one React node per line, or null for a language that is not listed.
 export async function highlightCode(code, language) {
-  const highlighter = await loadHighlighter(language)
+  const highlighter = await loadHighlighter(language);
 
-  return highlighter ? highlighter.highlight(code).lines : null
+  return highlighter ? highlighter.highlight(code).lines : null;
 }

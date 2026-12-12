@@ -28,6 +28,10 @@ export const metadata = {
   },
   description:
     "NovaChat — Asisten AI modern berbasis Next.js, shadcn/ui, Tailwind CSS v4, Supabase, dan OpenRouter.",
+  icons: {
+    icon: "/nova.jpeg",
+    apple: "/nova.jpeg",
+  },
 };
 
 export const viewport = {

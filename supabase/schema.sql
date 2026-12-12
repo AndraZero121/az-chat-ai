@@ -22,8 +22,12 @@ create table if not exists public.chat_messages (
   role text not null check (role in ('user', 'assistant')),
   content text not null,
   model text,
+  total_tokens integer,
   created_at timestamptz not null default now()
 );
+
+alter table public.chat_messages
+  add column if not exists total_tokens integer;
 
 create index if not exists chat_sessions_user_updated_idx
   on public.chat_sessions (user_id, updated_at desc);

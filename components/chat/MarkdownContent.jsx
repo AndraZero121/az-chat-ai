@@ -13,12 +13,13 @@ import {
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 
 function HighlightedCodeBlock({ language, code }) {
-  const lines = useHighlightedCode(code, language || "text");
+  const normalizedLang = (language || "").trim().split(/\s+/)[0] || "text";
+  const lines = useHighlightedCode(code, normalizedLang);
 
   return (
     <CodeBlock className="my-2 bg-card">
       <CodeBlockHeader>
-        <CodeBlockTitle>{language || "code"}</CodeBlockTitle>
+        <CodeBlockTitle>{normalizedLang}</CodeBlockTitle>
         <CodeBlockActions>
           <CodeBlockCopyButton value={code} />
         </CodeBlockActions>
@@ -33,7 +34,8 @@ function HighlightedCodeBlock({ language, code }) {
 }
 
 function renderInline(text) {
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
+  const pattern =
+    /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
   const parts = text.split(pattern);
 
   return parts.map((part, index) => {
@@ -84,7 +86,7 @@ function renderInline(text) {
 }
 
 function renderTextBlocks(text, keyPrefix) {
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   const blocks = [];
   let listType = null;
   let listItems = [];
@@ -197,7 +199,7 @@ function renderTextBlocks(text, keyPrefix) {
 }
 
 export function MarkdownContent({ content }) {
-  const segments = content.split(/```([\w-]*)\n?([\s\S]*?)```/g);
+  const segments = content.split(/```([^\n`]*)\r?\n([\s\S]*?)```/g);
   const elements = [];
 
   for (let i = 0; i < segments.length; i += 3) {
@@ -213,7 +215,7 @@ export function MarkdownContent({ content }) {
         <HighlightedCodeBlock
           key={`code-${i}`}
           language={language}
-          code={code.replace(/\n$/, "")}
+          code={code.replace(/\r?\n$/, "")}
         />
       );
     }

@@ -1,25 +1,28 @@
 "use client";
 
 import * as React from "react";
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { MoonIcon, SunIcon } from "lucide-react";
+import { getDictionary } from "@/lib/i18n";
+import { useLocaleStore } from "@/stores/useLocaleStore";
+import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { SidebarMenuButton } from "@/components/ui/sidebar";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 const STORAGE_KEY = "novachat-theme";
 const THEME_EVENT = "novachat-theme-change";
 
-function applyTheme(theme) {
+function resolveIsDark(theme) {
+  if (typeof window === "undefined") return false;
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const isDark = theme === "dark" || (theme === "system" && prefersDark);
+  return theme === "dark" || (theme === "system" && prefersDark);
+}
+
+function applyTheme(theme) {
+  const isDark = resolveIsDark(theme);
   document.documentElement.classList.toggle("dark", isDark);
 }
 
@@ -60,6 +63,9 @@ function getThemeServerSnapshot() {
 const emptySubscribe = () => () => {};
 
 export function ThemeToggle() {
+  const locale = useLocaleStore((state) => state.locale);
+  const t = getDictionary(locale);
+
   const isClient = React.useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -72,7 +78,10 @@ export function ThemeToggle() {
     getThemeServerSnapshot
   );
 
-  function handleThemeChange(nextTheme) {
+  const isDark = isClient ? resolveIsDark(theme) : false;
+
+  function handleToggle() {
+    const nextTheme = isDark ? "light" : "dark";
     try {
       localStorage.setItem(STORAGE_KEY, nextTheme);
     } catch {
@@ -82,51 +91,45 @@ export function ThemeToggle() {
     window.dispatchEvent(new Event(THEME_EVENT));
   }
 
-  const ActiveIcon = !isClient
-    ? MonitorIcon
-    : theme === "dark"
-      ? MoonIcon
-      : theme === "light"
-        ? SunIcon
-        : MonitorIcon;
-
-  const themeLabel = !isClient
-    ? "Tema: Sistem"
-    : theme === "dark"
-      ? "Tema: Gelap"
-      : theme === "light"
-        ? "Tema: Terang"
-        : "Tema: Sistem";
-
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <SidebarMenuButton size="sm" tooltip="Ubah tema">
-          <ActiveIcon />
-          <span>{themeLabel}</span>
-        </SidebarMenuButton>
-      </DropdownMenuTrigger>
-
-      <DropdownMenuContent side="top" align="start" className="w-44">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Tampilan</DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup value={theme} onValueChange={handleThemeChange}>
-          <DropdownMenuRadioItem value="light">
-            <SunIcon />
-            Terang
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="dark">
-            <MoonIcon />
-            Gelap
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="system">
-            <MonitorIcon />
-            Sistem
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={handleToggle}
+          aria-label={t.toggleTheme}
+          aria-pressed={isDark}
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            {isDark ? (
+              <motion.span
+                key="sun"
+                initial={{ rotate: -45, scale: 0.7, opacity: 0 }}
+                animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                exit={{ rotate: 45, scale: 0.7, opacity: 0 }}
+                transition={{ duration: 0.16, ease: "easeOut" }}
+                className="inline-flex items-center justify-center"
+              >
+                <SunIcon />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="moon"
+                initial={{ rotate: 45, scale: 0.7, opacity: 0 }}
+                animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                exit={{ rotate: -45, scale: 0.7, opacity: 0 }}
+                transition={{ duration: 0.16, ease: "easeOut" }}
+                className="inline-flex items-center justify-center"
+              >
+                <MoonIcon />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{t.toggleTheme}</TooltipContent>
+    </Tooltip>
   );
 }
